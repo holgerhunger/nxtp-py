@@ -8,7 +8,7 @@ Request (client -> server)::
 
     [0]      version            (0x01)
     [1]      payload length N
-    [2..N+1] timezone code      (ASCII, e.g. "cet", "GMTStandardTime")
+    [2..N+1] timezone code      (ASCII, e.g. "cet", "W.EuropeStandardTime")
     [N+2]    checksum           (0x7B XOR all preceding bytes)
 
     Test mode: the 4 ASCII bytes "tEsT" (case-insensitive), no header/checksum.
@@ -28,6 +28,8 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+
+from . import timezones
 
 VERSION = 1
 CHECKSUM_SEED = 123  # 0x7B
@@ -60,6 +62,7 @@ class Packet:
     raw: bytes
     fields: list[Field] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def valid(self) -> bool:
@@ -153,7 +156,7 @@ def decode_request(data: bytes) -> Request:
 
     payload = data[2:2 + n]
     req.zone = _ascii(payload)
-    req.fields.append(Field(2, payload, "Zeitzone", f'"{req.zone}"' if n else "(leer → GMT)"))
+    req.fields.append(_zone_field(req, payload))
 
     _check_checksum(req, data, total)
     _check_trailing(req, data, total)
@@ -207,6 +210,26 @@ def decode_response(data: bytes) -> Response:
         except ValueError as e:
             resp.errors.append(f"Datum/Zeit außerhalb des gültigen Bereichs: {e}")
     return resp
+
+
+def _zone_field(req: Request, payload: bytes) -> Field:
+    """Check the zone against the list of known codes.
+
+    An unknown code is only a warning: a server may support codes beyond the wiki list.
+    """
+    zone = req.zone or ""
+    if not zone.strip():
+        return Field(2, payload, "Zeitzone", "(leer → GMTStandardTime)", True)
+    canonical = timezones.lookup(zone)
+    if canonical is not None:
+        alias = "" if timezones.normalize(zone) == timezones.normalize(canonical) else f" = {canonical}"
+        return Field(2, payload, "Zeitzone", f'"{zone}"{alias}\n{timezones.describe(zone)}', True)
+    hint = timezones.suggest(zone)
+    msg = f'Unbekannter Zeitzonencode "{zone}", der Server wird die Anfrage vermutlich ablehnen'
+    if hint:
+        msg += " (meintest du " + " / ".join(hint) + "?)"
+    req.warnings.append(msg)
+    return Field(2, payload, "Zeitzone", f'"{zone}" (unbekannt)', False)
 
 
 def _check_checksum(pkt: Packet, data: bytes, total: int) -> None:

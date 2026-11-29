@@ -20,9 +20,23 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(p.encode_request("test"), b"tEsT")
 
     def test_request_roundtrip(self):
-        req = p.decode_request(p.encode_request("WEuropeStandardTime"))
+        req = p.decode_request(p.encode_request("W.EuropeStandardTime"))
         self.assertTrue(req.valid, req.errors)
-        self.assertEqual(req.zone, "WEuropeStandardTime")
+        self.assertEqual(req.zone, "W.EuropeStandardTime")
+
+    def test_known_zone_marked_ok(self):
+        for zone in ("W.EuropeStandardTime", "w. europe standard time", "cet", "GMT", ""):
+            req = p.decode_request(p.encode_request(zone))
+            zone_field = next(f for f in req.fields if f.name == "Zeitzone")
+            self.assertTrue(zone_field.ok, zone)
+            self.assertEqual(req.warnings, [], zone)
+
+    def test_unknown_zone_warns_with_suggestion(self):
+        req = p.decode_request(p.encode_request("WEuropeStandardTime"))
+        zone_field = next(f for f in req.fields if f.name == "Zeitzone")
+        self.assertFalse(zone_field.ok)
+        self.assertTrue(req.valid)  # packet itself is well-formed
+        self.assertIn("W.EuropeStandardTime", req.warnings[0])
 
     def test_empty_zone(self):
         req = p.decode_request(p.encode_request(""))

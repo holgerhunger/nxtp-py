@@ -87,6 +87,8 @@ def run_exchange(number: int, cfg: ClientConfig, payload: bytes) -> Exchange:
             ex.rtt = time.perf_counter() - t2
         if not data:
             ex.error = "Server hat die Verbindung ohne Antwort geschlossen (Anfrage abgelehnt?)"
+            if ex.request.warnings or ex.request.errors:
+                ex.error += " → siehe Hinweise zur gesendeten Anfrage"
         ex.response = decode_response(data)
     except socket.timeout:
         ex.error = "Zeitüberschreitung"
@@ -102,7 +104,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("-c", "--config", help="Pfad zur INI-Datei (Standard: client.ini)")
     p.add_argument("--host", help="Server-Hostname oder IP")
     p.add_argument("-p", "--port", type=int, help="Server-Port")
-    p.add_argument("-z", "--zone", help="Zeitzonencode, z.B. cet, gmt, WEuropeStandardTime")
+    p.add_argument("-z", "--zone", help="Zeitzonencode, z.B. cet, gmt, W.EuropeStandardTime")
     p.add_argument("-t", "--test", action="store_true", default=None, help="TEST-Modus senden")
     p.add_argument("--raw", help="Rohe Anfrage-Bytes als Hex (für Fehlertests)")
     p.add_argument("-n", "--count", type=int, help="Anzahl Anfragen (0 = endlos)")

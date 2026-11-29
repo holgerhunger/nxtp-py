@@ -25,7 +25,7 @@ pip install -r requirements.txt
 
 ```bash
 python -m nxtp.client                      # Werte aus client.ini
-python -m nxtp.client -z WEuropeStandardTime
+python -m nxtp.client -z W.EuropeStandardTime
 python -m nxtp.client --test -n 5 -i 2     # 5× TEST-Modus, 2 s Abstand
 python -m nxtp.client --raw "01 03 63 65 74 00"   # absichtlich falsche Prüfsumme
 python -m nxtp.client -c anderer_server.ini --host localhost
@@ -42,7 +42,7 @@ Alle Parameter stehen in der INI-Datei. Die Kommandozeile überschreibt einzelne
 |-------------|-------------------|-------------------------------------------------------------------|
 | `server`    | `host`, `port`    | nxtp-Server (Standard `time.nxtel.org:12300`)                     |
 |             | `connect_timeout`, `receive_timeout` | Timeouts in Sekunden                           |
-| `request`   | `timezone`        | Zeitzonencode, z.B. `cet`, `gmt`, `est`, `WEuropeStandardTime`, leer bedeutet GMT ([Liste](https://github.com/Threetwosevensixseven/nxtp/wiki/Timezone-Codes)) |
+| `request`   | `timezone`        | Zeitzonencode, z.B. `W.EuropeStandardTime` (Berlin), `cet`, `gmt`, `est`, leer bedeutet GMT. Unbekannte Codes werden gelb markiert, mit Vorschlag ([Liste](https://github.com/Threetwosevensixseven/nxtp/wiki/Timezone-Codes)) |
 |             | `test_mode`       | `true` sendet `tEsT` (Antwort immer GMT)                          |
 |             | `raw_hex`         | beliebige Anfrage-Bytes als Hex für Fehlertests                   |
 | `run`       | `count`, `interval` | Anzahl der Anfragen (0 = endlos) und Pause in Sekunden          |

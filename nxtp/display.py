@@ -82,6 +82,8 @@ def packet_panel(title: str, pkt: Packet, show_hex: bool, show_fields: bool, bor
     if show_fields and pkt.fields:
         parts.append(Text(""))
         parts.append(field_table(pkt))
+    for warn in pkt.warnings:
+        parts.append(Text(f"⚠ {warn}", style="bold yellow"))
     for err in pkt.errors:
         parts.append(Text(f"⚠ {err}", style="bold red"))
     if not parts:
