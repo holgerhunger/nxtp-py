@@ -28,15 +28,15 @@ class ClientConfig:
     source: Path | None = None
 
 
-def find_config(explicit: str | None) -> Path | None:
-    """Explicit path, else client.ini in the current directory, else next to the project."""
+def find_config(explicit: str | None, name: str = DEFAULT_CONFIG_NAME) -> Path | None:
+    """Explicit path, else `name` in the current directory, else next to the project."""
     if explicit:
         p = Path(explicit)
         if not p.is_file():
             raise FileNotFoundError(f"Konfigurationsdatei nicht gefunden: {p}")
         return p
-    for candidate in (Path.cwd() / DEFAULT_CONFIG_NAME,
-                      Path(__file__).resolve().parent.parent / DEFAULT_CONFIG_NAME):
+    for candidate in (Path.cwd() / name,
+                      Path(__file__).resolve().parent.parent / name):
         if candidate.is_file():
             return candidate
     return None

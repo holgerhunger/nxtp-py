@@ -7,7 +7,7 @@ Original-Projekt und Protokoll: [Threetwosevensixseven/nxtp](https://github.com/
 Enthalten:
 
 - **Testclient**: Sendet nxtp-Anfragen und zeigt die gesendeten und empfangenen Daten übersichtlich an: farbiger Hex-Dump, Zerlegung in einzelne Felder mit Prüfung, Ergebnis, Antwortzeiten und eine Zusammenfassung bei mehreren Anfragen.
-- *(geplant)* **Server** als Docker-Container zum Betrieb auf einem eigenen V-Server.
+- **Server**: Ein nxtp-Zeitserver mit Python asyncio, als Docker-Container für den Betrieb auf einem eigenen V-Server. Er verhält sich wie der Original-Server und unterstützt alle Zeitzonencodes aus dem Wiki, inklusive Sommerzeit.
 
 ## Installation
 
@@ -56,7 +56,7 @@ Alle Parameter stehen in der INI-Datei. Die Kommandozeile überschreibt einzelne
 │ 0000    01 03 63 65 74 0B  ..cet.                                │
 │ │      0 │ 01       │ Version       │ 1                    │ ✔ │ │
 │ │      1 │ 03       │ Payload-Länge │ 3 Bytes              │ ✔ │ │
-│ │    2–4 │ 63 65 74 │ Zeitzone      │ "cet"                │   │ │
+│ │    2–4 │ 63 65 74 │ Zeitzone      │ "cet" = CentralEu…   │ ✔ │ │
 │ │      5 │ 0B       │ Prüfsumme     │ 0x0B (erwartet 0x0B) │ ✔ │ │
 └──────────────────────────────────────────────────────────────────┘
 ┌─ ◀ Empfangen — 22 Bytes ────────────────────────────────────────┐
@@ -80,23 +80,110 @@ Alle Parameter stehen in der INI-Datei. Die Kommandozeile überschreibt einzelne
 | 2    | Netzwerkfehler, Timeout oder keine Antwort  |
 | 3    | Antwort empfangen, aber ungültig            |
 
+## Server
+
+Der Server nimmt eine Anfrage an, antwortet mit der aktuellen Ortszeit der gewünschten Zeitzone und schließt die Verbindung. Ungültige Anfragen (falsche Prüfsumme, unbekannte Zeitzone, Datenmüll) werden wie beim Original-Server ohne Antwort getrennt.
+
+Die Windows-Zeitzonencodes des Protokolls werden über die Zuordnungstabelle von [Unicode CLDR](https://github.com/unicode-org/cldr/blob/main/common/supplemental/windowsZones.xml) in IANA-Zonen umgesetzt (z.B. `W.EuropeStandardTime` → `Europe/Berlin`). Die Sommerzeit berechnet dann die IANA-Zeitzonendatenbank.
+
+### Lokal starten (ohne Docker)
+
+```bash
+pip install -r requirements.txt
+python -m nxtp.server                 # Werte aus server.ini
+python -m nxtp.server -p 12301        # anderer Port
+python -m nxtp.server --list-zones    # alle Codes mit IANA-Zone
+python -m nxtp.client --host localhost
+```
+
+### Konfiguration
+
+`server.ini` oder Umgebungsvariablen. Die Umgebungsvariablen haben Vorrang, damit sich der Container ohne eigene Datei konfigurieren lässt:
+
+| `server.ini`             | Umgebungsvariable      | Standard  | Bedeutung                                            |
+|--------------------------|------------------------|-----------|------------------------------------------------------|
+| `[server] host`          | `NXTP_HOST`            | `0.0.0.0` | Bind-Adresse                                         |
+| `[server] port`          | `NXTP_PORT`            | `12300`   | TCP-Port                                             |
+| `[server] timeout`       | `NXTP_TIMEOUT`         | `5`       | max. Sekunden pro Verbindung                         |
+| `[server] max_connections` | `NXTP_MAX_CONNECTIONS` | `100`   | gleichzeitige Verbindungen, weitere werden getrennt  |
+| `[log] level`            | `NXTP_LOG_LEVEL`       | `INFO`    | `DEBUG`, `INFO`, `WARNING`, `ERROR`                  |
+| `[log] hex`              | `NXTP_LOG_HEX`         | `true`    | empfangene und gesendete Bytes als Hex loggen        |
+| –                        | `NXTP_CONFIG`          | –         | Pfad zu einer anderen INI-Datei                      |
+
+Log-Beispiel:
+
+```
+2026-11-29 12:21:17 INFO    172.20.0.1:60828       CentralEuropeStandardTime → Europe/Budapest  29/11/2026 13:21:17 CET  (0.3 ms)
+2026-11-29 12:21:17 INFO    172.20.0.1:60828         ◀ empfangen 01 03 63 65 74 0B
+2026-11-29 12:21:17 INFO    172.20.0.1:60828         ▶ gesendet  01 0A 08 32 39 2F 31 31 2F 32 30 32 36 31 33 3A 32 31 3A 31 37 72
+2026-11-29 12:20:43 INFO    172.20.0.1:41860       ABGELEHNT unbekannte Zeitzone "Nowhere"
+```
+
+Die TEST-Anfragen des Docker-Healthchecks (von 127.0.0.1) erscheinen nur auf Log-Level `DEBUG`.
+
+### Docker
+
+```bash
+docker compose up -d --build     # bauen und starten
+docker compose logs -f           # Log verfolgen
+docker compose ps                # Status, inkl. Healthcheck
+docker compose down              # stoppen und entfernen
+```
+
+Der Container läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem, ohne Linux-Capabilities und mit Speicherlimit. Ein Healthcheck stellt jede Minute eine TEST-Anfrage an den eigenen Server. Die Logs werden auf 3 × 10 MB begrenzt.
+
+### Auf einem V-Server einrichten
+
+Beispiel für Debian oder Ubuntu:
+
+```bash
+# 1. Docker installieren (offizielles Skript, alternativ: https://docs.docker.com/engine/install/)
+curl -fsSL https://get.docker.com | sh
+
+# 2. Uhrzeit synchron halten. WICHTIG: Der Container nutzt die Uhr des Hosts!
+timedatectl status               # "System clock synchronized: yes" muss erscheinen
+sudo timedatectl set-ntp true    # falls nicht
+
+# 3. Projekt holen und starten
+git clone https://github.com/holgerhunger/nxtp-py.git
+cd nxtp-py
+sudo docker compose up -d --build
+
+# 4. Port in der Firewall freigeben (falls ufw aktiv ist)
+sudo ufw allow 12300/tcp
+
+# 5. Von deinem PC aus testen
+python -m nxtp.client --host <IP-oder-Name-des-V-Servers>
+```
+
+Aktualisieren: `git pull && sudo docker compose up -d --build`
+
+> Hinweis: Docker legt eigene Firewall-Regeln an. Ein mit `ports:` veröffentlichter Port ist deshalb auch dann erreichbar, wenn `ufw` ihn nicht freigibt. Wenn der Server nicht öffentlich sein soll, trage in `docker-compose.yml` `"127.0.0.1:12300:12300/tcp"` ein.
+
 ## Projektstruktur
 
 ```
 nxtp/
-  protocol.py   Kodierung und Dekodierung des Protokolls (gemeinsam für Client und Server)
-  config.py     Laden der INI-Konfiguration
-  display.py    Konsolenausgabe (rich)
-  client.py     Testclient
-client.ini      Beispielkonfiguration
-tests/          Unit-Tests: python -m unittest -v
+  protocol.py       Kodierung und Dekodierung des Protokolls (gemeinsam für Client und Server)
+  timezones.py      Zeitzonencodes (nxtp-Wiki) und IANA-Zuordnung (CLDR)
+  config.py         INI-Konfiguration des Clients
+  display.py        Konsolenausgabe des Clients (rich)
+  client.py         Testclient
+  server_config.py  Konfiguration des Servers (INI und Umgebungsvariablen)
+  server.py         Server (asyncio)
+  healthcheck.py    Docker-Healthcheck
+client.ini          Beispielkonfiguration Client
+server.ini          Beispielkonfiguration Server
+Dockerfile, docker-compose.yml
+tests/              Unit- und Integrationstests: python -m unittest -v
 ```
 
 ## Roadmap
 
 - [x] Testclient mit Konsolenausgabe und INI-Konfiguration
-- [ ] nxtp-Server in Python (nutzt `nxtp/protocol.py`)
-- [ ] Dockerfile und `docker-compose.yml` für den Betrieb auf einem V-Server
+- [x] nxtp-Server in Python (nutzt `nxtp/protocol.py`)
+- [x] Dockerfile und `docker-compose.yml` für den Betrieb auf einem V-Server
+- [ ] optional: fertiges Image über GitHub Actions in der GitHub Container Registry bereitstellen
 
 ## Lizenz
 

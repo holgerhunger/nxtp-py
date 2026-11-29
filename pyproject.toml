@@ -4,15 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "nxtp-py"
-version = "0.1.0"
-description = "Python test client (and planned server) for the nxtp time protocol"
+version = "0.2.0"
+description = "Python test client and server for the nxtp time protocol"
 readme = "README.md"
 license = { text = "Apache-2.0" }
 requires-python = ">=3.10"
-dependencies = ["rich>=13"]
+dependencies = ["rich>=13", "tzdata"]
 
 [project.scripts]
 nxtp-client = "nxtp.client:main"
+nxtp-server = "nxtp.server:main"
 
 [tool.setuptools]
 packages = ["nxtp"]

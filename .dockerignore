@@ -1,0 +1,12 @@
+.git
+.venv
+venv
+.idea
+**/__pycache__
+*.py[cod]
+tests
+client.ini
+*.local.ini
+build
+dist
+*.egg-info

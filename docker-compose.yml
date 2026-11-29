@@ -1,0 +1,27 @@
+services:
+  nxtp:
+    build: .
+    image: nxtp-py-server
+    container_name: nxtp
+    restart: unless-stopped
+    ports:
+      # Host-Port:Container-Port. Nur lokal erreichbar machen: "127.0.0.1:12300:12300"
+      - "12300:12300/tcp"
+    environment:
+      NXTP_LOG_LEVEL: INFO
+      NXTP_LOG_HEX: "true"
+      NXTP_TIMEOUT: "5"
+      NXTP_MAX_CONNECTIONS: "100"
+    # Eigene Konfigurationsdatei statt Umgebungsvariablen:
+    # volumes:
+    #   - ./server.ini:/app/server.ini:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
