@@ -1,7 +1,9 @@
+# V-Server:  docker compose pull && docker compose up -d   (fertiges Image von GHCR)
+# Lokal:     docker compose up -d --build                  (Image selbst bauen)
 services:
   nxtp:
+    image: ghcr.io/holgerhunger/nxtp-py:latest
     build: .
-    image: nxtp-py-server
     container_name: nxtp
     restart: unless-stopped
     ports:

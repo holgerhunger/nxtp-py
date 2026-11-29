@@ -1,5 +1,7 @@
 # nxtp-py
 
+[![Test & Docker-Image](https://github.com/holgerhunger/nxtp-py/actions/workflows/docker.yml/badge.svg)](https://github.com/holgerhunger/nxtp-py/actions/workflows/docker.yml)
+
 Python-Implementierung des **nxtp**-Zeitprotokolls (Network neXt Time Protocol) für den ZX Spectrum Next und andere Retro-Rechner.
 
 Original-Projekt und Protokoll: [Threetwosevensixseven/nxtp](https://github.com/Threetwosevensixseven/nxtp) von Robin Verhagen-Guest ([Protokollbeschreibung](https://github.com/Threetwosevensixseven/nxtp/wiki/NXTP-Protocol)).
@@ -123,8 +125,28 @@ Die TEST-Anfragen des Docker-Healthchecks (von 127.0.0.1) erscheinen nur auf Log
 
 ### Docker
 
+Ein fertiges Image für `linux/amd64` und `linux/arm64` liegt in der GitHub Container Registry:
+
 ```bash
-docker compose up -d --build     # bauen und starten
+docker pull ghcr.io/holgerhunger/nxtp-py:latest
+docker run -d --name nxtp --restart unless-stopped -p 12300:12300 ghcr.io/holgerhunger/nxtp-py:latest
+```
+
+| Tag            | Inhalt                                       |
+|----------------|----------------------------------------------|
+| `latest`       | aktueller Stand von `main`                   |
+| `0.2.0`, `0.2` | Releases (Git-Tags `v0.2.0` …)               |
+| `sha-abc1234`  | ein bestimmter Commit                        |
+
+GitHub Actions ([`.github/workflows/docker.yml`](.github/workflows/docker.yml)) erzeugt das Image bei jedem Push auf `main` und bei jedem Versions-Tag. Vorher laufen die Tests mit Python 3.10, 3.12 und 3.13 und ein Smoke-Test des Containers. Bei Pull Requests wird nur gebaut und getestet.
+
+Neue Version veröffentlichen: Version in `pyproject.toml` und `nxtp/__init__.py` erhöhen, dann `git tag v0.3.0 && git push origin v0.3.0`.
+
+Mit Docker Compose:
+
+```bash
+docker compose pull && docker compose up -d   # fertiges Image von GHCR verwenden
+docker compose up -d --build     # oder lokal selbst bauen
 docker compose logs -f           # Log verfolgen
 docker compose ps                # Status, inkl. Healthcheck
 docker compose down              # stoppen und entfernen
@@ -144,10 +166,11 @@ curl -fsSL https://get.docker.com | sh
 timedatectl status               # "System clock synchronized: yes" muss erscheinen
 sudo timedatectl set-ntp true    # falls nicht
 
-# 3. Projekt holen und starten
-git clone https://github.com/holgerhunger/nxtp-py.git
-cd nxtp-py
-sudo docker compose up -d --build
+# 3. Compose-Datei holen und fertiges Image starten (kein Git, kein Bauen nötig)
+mkdir -p ~/nxtp && cd ~/nxtp
+curl -fsSLO https://raw.githubusercontent.com/holgerhunger/nxtp-py/main/docker-compose.yml
+sudo docker compose pull
+sudo docker compose up -d
 
 # 4. Port in der Firewall freigeben (falls ufw aktiv ist)
 sudo ufw allow 12300/tcp
@@ -156,7 +179,9 @@ sudo ufw allow 12300/tcp
 python -m nxtp.client --host <IP-oder-Name-des-V-Servers>
 ```
 
-Aktualisieren: `git pull && sudo docker compose up -d --build`
+Aktualisieren: `cd ~/nxtp && sudo docker compose pull && sudo docker compose up -d`
+
+Auf eine Version festlegen: In `docker-compose.yml` `image: ghcr.io/holgerhunger/nxtp-py:0.2` eintragen statt `latest`.
 
 > Hinweis: Docker legt eigene Firewall-Regeln an. Ein mit `ports:` veröffentlichter Port ist deshalb auch dann erreichbar, wenn `ufw` ihn nicht freigibt. Wenn der Server nicht öffentlich sein soll, trage in `docker-compose.yml` `"127.0.0.1:12300:12300/tcp"` ein.
 
@@ -175,6 +200,7 @@ nxtp/
 client.ini          Beispielkonfiguration Client
 server.ini          Beispielkonfiguration Server
 Dockerfile, docker-compose.yml
+.github/workflows/docker.yml   Tests, Image bauen, auf GHCR veröffentlichen
 tests/              Unit- und Integrationstests: python -m unittest -v
 ```
 
@@ -183,7 +209,7 @@ tests/              Unit- und Integrationstests: python -m unittest -v
 - [x] Testclient mit Konsolenausgabe und INI-Konfiguration
 - [x] nxtp-Server in Python (nutzt `nxtp/protocol.py`)
 - [x] Dockerfile und `docker-compose.yml` für den Betrieb auf einem V-Server
-- [ ] optional: fertiges Image über GitHub Actions in der GitHub Container Registry bereitstellen
+- [x] fertiges Image über GitHub Actions in der GitHub Container Registry bereitstellen
 
 ## Lizenz
 

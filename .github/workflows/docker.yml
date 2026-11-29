@@ -1,0 +1,115 @@
+# Testet das Projekt, baut das Server-Image und stellt es in der
+# GitHub Container Registry bereit: ghcr.io/holgerhunger/nxtp-py
+#
+# Tags:
+#   Push auf main   -> latest, sha-<kurz>
+#   Git-Tag v1.2.3  -> 1.2.3, 1.2, 1, latest
+#   Pull Request    -> nur bauen und testen, nichts veröffentlichen
+name: Test & Docker-Image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  test:
+    name: Tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: pip install -r requirements.txt
+      - run: python -m unittest -v
+
+  image:
+    name: Docker-Image
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Tags und Labels bestimmen
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=semver,pattern={{major}},enable=${{ !startsWith(github.ref, 'refs/tags/v0.') }}
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+            type=sha,format=short,enable=${{ github.ref == 'refs/heads/main' }}
+          labels: |
+            org.opencontainers.image.title=nxtp-py server
+            org.opencontainers.image.description=nxtp time protocol server (ZX Spectrum Next)
+            org.opencontainers.image.licenses=Apache-2.0
+
+      # Smoke-Test: Image lokal bauen, starten, mit dem Testclient abfragen
+      - name: Image für Smoke-Test bauen
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          load: true
+          tags: nxtp-smoke:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-Test
+        run: |
+          docker run -d --name nxtp --read-only --cap-drop ALL -p 12300:12300 nxtp-smoke:test
+          for i in $(seq 1 30); do
+            status=$(docker inspect nxtp --format '{{.State.Health.Status}}')
+            echo "Health: $status"
+            [ "$status" = healthy ] && break
+            sleep 1
+          done
+          [ "$status" = healthy ] || { docker logs nxtp; exit 1; }
+          pip install -q -r requirements.txt
+          python -m nxtp.client --host 127.0.0.1 -z W.EuropeStandardTime --no-color
+          if python -m nxtp.client --host 127.0.0.1 -z Nowhere --no-color > /dev/null; then
+            echo "Unbekannte Zeitzone hätte abgelehnt werden müssen"; exit 1
+          fi
+          docker logs nxtp
+          docker stop nxtp
+
+      - name: Bei GHCR anmelden
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Multi-Arch-Image bauen und veröffentlichen
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
