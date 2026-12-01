@@ -21,7 +21,7 @@ nxtp.softmill.de:12300
 
 Auf dem ZX Spectrum Next: `.nxtp nxtp.softmill.de 12300 -z=W.EuropeStandardTime`
 
-Auf einem echten ZX Spectrum Next getestet: Die Uhr wird beim Start über die `AUTOEXEC.BAS` gestellt ([Anleitung im nxtp-Wiki](https://github.com/Threetwosevensixseven/nxtp/wiki/Syncing-Date-and-Time-From-AUTOEXEC.BAS)).
+Getestet mit dem `.nxtp`-Client auf einem echten ZX Spectrum Next: Der Next fragt den Server beim Start über die `AUTOEXEC.BAS` ab und stellt damit seine Uhr ([Anleitung im nxtp-Wiki](https://github.com/Threetwosevensixseven/nxtp/wiki/Syncing-Date-and-Time-From-AUTOEXEC.BAS)).
 
 ## Installation
 
