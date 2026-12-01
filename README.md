@@ -21,6 +21,8 @@ nxtp.softmill.de:12300
 
 Auf dem ZX Spectrum Next: `.nxtp nxtp.softmill.de 12300 -z=W.EuropeStandardTime`
 
+Auf einem echten ZX Spectrum Next getestet: Die Uhr wird beim Start über die `AUTOEXEC.BAS` gestellt ([Anleitung im nxtp-Wiki](https://github.com/Threetwosevensixseven/nxtp/wiki/Syncing-Date-and-Time-From-AUTOEXEC.BAS)).
+
 ## Installation
 
 Voraussetzung: Python 3.10 oder neuer.
