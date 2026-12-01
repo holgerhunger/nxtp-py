@@ -13,7 +13,7 @@ DEFAULT_CONFIG_NAME = "client.ini"
 
 @dataclass
 class ClientConfig:
-    host: str = "time.nxtel.org"
+    host: str = "nxtp.softmill.de"
     port: int = DEFAULT_PORT
     connect_timeout: float = 5.0
     receive_timeout: float = 5.0

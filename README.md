@@ -11,6 +11,16 @@ Enthalten:
 - **Testclient**: Sendet nxtp-Anfragen und zeigt die gesendeten und empfangenen Daten übersichtlich an: farbiger Hex-Dump, Zerlegung in einzelne Felder mit Prüfung, Ergebnis, Antwortzeiten und eine Zusammenfassung bei mehreren Anfragen.
 - **Server**: Ein nxtp-Zeitserver mit Python asyncio, als Docker-Container für den Betrieb auf einem eigenen V-Server. Er verhält sich wie der Original-Server und unterstützt alle Zeitzonencodes aus dem Wiki, inklusive Sommerzeit.
 
+## Öffentlicher Server
+
+Ein mit diesem Projekt betriebener Server ist frei nutzbar, über IPv4 und IPv6:
+
+```
+nxtp.softmill.de:12300
+```
+
+Auf dem ZX Spectrum Next: `.nxtp nxtp.softmill.de 12300 -z=W.EuropeStandardTime`
+
 ## Installation
 
 Voraussetzung: Python 3.10 oder neuer.
@@ -44,7 +54,7 @@ Alle Parameter stehen in der INI-Datei. Die Kommandozeile überschreibt einzelne
 
 | Abschnitt   | Schlüssel         | Bedeutung                                                         |
 |-------------|-------------------|-------------------------------------------------------------------|
-| `server`    | `host`, `port`    | nxtp-Server (Standard `time.nxtel.org:12300`)                     |
+| `server`    | `host`, `port`    | nxtp-Server (Standard `nxtp.softmill.de:12300`)                     |
 |             | `connect_timeout`, `receive_timeout` | Timeouts in Sekunden                           |
 |             | `ip_version`      | `auto`, `4` oder `6` (Kommandozeile: `-4` / `-6`)                 |
 | `request`   | `timezone`        | Zeitzonencode, z.B. `W.EuropeStandardTime` (Berlin), `cet`, `gmt`, `est`, leer bedeutet GMT. Unbekannte Codes werden gelb markiert, mit Vorschlag ([Liste](https://github.com/Threetwosevensixseven/nxtp/wiki/Timezone-Codes)) |
