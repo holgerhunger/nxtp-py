@@ -71,15 +71,50 @@ def receive_response(sock: socket.socket) -> bytes:
     return buf
 
 
+FAMILIES = {"4": socket.AF_INET, "6": socket.AF_INET6}
+
+
+class NoAddressError(OSError):
+    pass
+
+
+def connect(cfg: ClientConfig) -> socket.socket:
+    """Connect to the server, optionally restricted to IPv4 or IPv6."""
+    if cfg.ip_version == "auto":
+        return socket.create_connection((cfg.host, cfg.port), timeout=cfg.connect_timeout)
+    family = FAMILIES[cfg.ip_version]
+    try:
+        infos = socket.getaddrinfo(cfg.host, cfg.port, family, socket.SOCK_STREAM)
+    except socket.gaierror:
+        hint = (" (kein AAAA-Eintrag, oder dieser Rechner hat keine IPv6-Verbindung)"
+                if family == socket.AF_INET6 else " (kein A-Eintrag)")
+        raise NoAddressError(f"keine IPv{cfg.ip_version}-Adresse für {cfg.host}{hint}") from None
+    last: OSError | None = None
+    for fam, typ, proto, _, addr in infos:
+        sock = socket.socket(fam, typ, proto)
+        sock.settimeout(cfg.connect_timeout)
+        try:
+            sock.connect(addr)
+            return sock
+        except OSError as e:
+            sock.close()
+            last = e
+    raise last or NoAddressError(f"keine IPv{cfg.ip_version}-Adresse für {cfg.host}")
+
+
+def _format_peer(addr: tuple) -> str:
+    host, port = addr[0], addr[1]
+    return f"[{host}]:{port} (IPv6)" if ":" in host else f"{host}:{port} (IPv4)"
+
+
 def run_exchange(number: int, cfg: ClientConfig, payload: bytes) -> Exchange:
     ex = Exchange(number=number, request=decode_request(payload))
     try:
         t0 = time.perf_counter()
-        with socket.create_connection((cfg.host, cfg.port), timeout=cfg.connect_timeout) as sock:
+        with connect(cfg) as sock:
             t1 = time.perf_counter()
             ex.connect_time = t1 - t0
-            addr = sock.getpeername()
-            ex.remote = f"{addr[0]}:{addr[1]}"
+            ex.remote = _format_peer(sock.getpeername())
             sock.settimeout(cfg.receive_timeout)
             sock.sendall(payload)
             t2 = time.perf_counter()
@@ -92,6 +127,8 @@ def run_exchange(number: int, cfg: ClientConfig, payload: bytes) -> Exchange:
         ex.response = decode_response(data)
     except socket.timeout:
         ex.error = "Zeitüberschreitung"
+    except NoAddressError as e:
+        ex.error = str(e)
     except socket.gaierror as e:
         ex.error = f"Hostname nicht auflösbar: {e}"
     except OSError as e:
@@ -104,6 +141,9 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     p.add_argument("-c", "--config", help="Pfad zur INI-Datei (Standard: client.ini)")
     p.add_argument("--host", help="Server-Hostname oder IP")
     p.add_argument("-p", "--port", type=int, help="Server-Port")
+    fam = p.add_mutually_exclusive_group()
+    fam.add_argument("-4", dest="ip_version", action="store_const", const="4", help="nur IPv4 verwenden")
+    fam.add_argument("-6", dest="ip_version", action="store_const", const="6", help="nur IPv6 verwenden")
     p.add_argument("-z", "--zone", help="Zeitzonencode, z.B. cet, gmt, W.EuropeStandardTime")
     p.add_argument("-t", "--test", action="store_true", default=None, help="TEST-Modus senden")
     p.add_argument("--raw", help="Rohe Anfrage-Bytes als Hex (für Fehlertests)")
@@ -116,7 +156,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def apply_overrides(cfg: ClientConfig, args: argparse.Namespace) -> None:
-    for name in ("host", "port", "count", "interval"):
+    for name in ("host", "port", "count", "interval", "ip_version"):
         val = getattr(args, name)
         if val is not None:
             setattr(cfg, name, val)
@@ -160,7 +200,8 @@ def main(argv: list[str] | None = None) -> int:
     payload = build_request(cfg)
     console.print(Rule(f"[bold]nxtp-Testclient {__version__}"))
     console.print(f"Konfiguration: [cyan]{cfg.source or '(keine Datei, Standardwerte)'}[/]")
-    console.print(f"Server:        [cyan]{cfg.host}:{cfg.port}[/]   Anfrage: [cyan]{describe_request(cfg)}[/]")
+    ipv = "" if cfg.ip_version == "auto" else f" (nur IPv{cfg.ip_version})"
+    console.print(f"Server:        [cyan]{cfg.host}:{cfg.port}{ipv}[/]   Anfrage: [cyan]{describe_request(cfg)}[/]")
     console.print(f"Anzahl:        [cyan]{cfg.count or 'endlos'}[/]"
                   + (f"   Intervall: [cyan]{cfg.interval} s[/]" if cfg.count != 1 else ""))
 

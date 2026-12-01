@@ -17,6 +17,7 @@ class ClientConfig:
     port: int = DEFAULT_PORT
     connect_timeout: float = 5.0
     receive_timeout: float = 5.0
+    ip_version: str = "auto"   # auto, 4 or 6
     timezone: str = ""
     test_mode: bool = False
     raw_hex: str = ""
@@ -55,6 +56,7 @@ def load_config(path: Path | None) -> ClientConfig:
     cfg.port = cp.getint("server", "port", fallback=cfg.port)
     cfg.connect_timeout = cp.getfloat("server", "connect_timeout", fallback=cfg.connect_timeout)
     cfg.receive_timeout = cp.getfloat("server", "receive_timeout", fallback=cfg.receive_timeout)
+    cfg.ip_version = cp.get("server", "ip_version", fallback=cfg.ip_version).strip().lower()
 
     cfg.timezone = cp.get("request", "timezone", fallback=cfg.timezone).strip()
     cfg.test_mode = cp.getboolean("request", "test_mode", fallback=cfg.test_mode)
@@ -75,6 +77,8 @@ def validate(cfg: ClientConfig) -> list[str]:
         errors.append("server.host ist leer")
     if not 0 < cfg.port <= 65535:
         errors.append(f"server.port ungültig: {cfg.port}")
+    if cfg.ip_version not in ("auto", "4", "6"):
+        errors.append(f"server.ip_version muss auto, 4 oder 6 sein: {cfg.ip_version!r}")
     if cfg.connect_timeout <= 0 or cfg.receive_timeout <= 0:
         errors.append("Timeouts müssen > 0 sein")
     if cfg.count < 0:

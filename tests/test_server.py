@@ -75,6 +75,24 @@ class RequestCompleteTests(unittest.TestCase):
         self.assertTrue(request_complete(b"\x05"))  # wrong version: reject at once
 
 
+class IPv6IntegrationTests(unittest.IsolatedAsyncioTestCase):
+    async def test_client_over_ipv6_loopback(self):
+        try:
+            server = NxtpServer(ServerConfig(host="::1", port=0, timeout=1, log_hex=False))
+            await server.start()
+        except OSError as e:
+            self.skipTest(f"kein IPv6-Loopback: {e}")
+        task = asyncio.create_task(server.serve_forever())
+        try:
+            cfg = ClientConfig(host="::1", port=server.port, ip_version="6", connect_timeout=2, receive_timeout=2)
+            ex = await asyncio.to_thread(run_exchange, 1, cfg, p.encode_request("W.EuropeStandardTime"))
+            self.assertTrue(ex.ok, ex.error)
+            self.assertIn("(IPv6)", ex.remote)
+        finally:
+            task.cancel()
+            await server.close()
+
+
 class ConfigTests(unittest.TestCase):
     def test_env_overrides(self):
         cfg = load_server_config(env={"NXTP_PORT": "4000", "NXTP_LOG_HEX": "false",
@@ -126,6 +144,20 @@ class ServerIntegrationTests(unittest.IsolatedAsyncioTestCase):
         data = await asyncio.wait_for(reader.read(), 3)  # server closes after 1 s
         writer.close()
         self.assertEqual(data, b"")
+
+    async def test_force_ipv4(self):
+        cfg = self._client_cfg()
+        cfg.ip_version = "4"
+        ex = await asyncio.to_thread(run_exchange, 1, cfg, p.encode_request("cet"))
+        self.assertTrue(ex.ok, ex.error)
+        self.assertIn("(IPv4)", ex.remote)
+
+    async def test_force_ipv6_without_v6_address(self):
+        cfg = self._client_cfg()  # host is 127.0.0.1: no IPv6 address possible
+        cfg.ip_version = "6"
+        ex = await asyncio.to_thread(run_exchange, 1, cfg, p.encode_request("cet"))
+        self.assertFalse(ex.ok)
+        self.assertIn("IPv6", ex.error)
 
     async def test_healthcheck(self):
         ok, msg = await asyncio.to_thread(check, "127.0.0.1", self.server.port)
